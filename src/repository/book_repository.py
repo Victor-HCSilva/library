@@ -9,7 +9,7 @@ from .dtos import BookCreateDTO, BookDTO
 pool = ConnectionPool(os.getenv("DATABASE_URL"))
 
 
-class DB:
+class BookRepository:
     valid_fields = [
         "book_name",
         "release_date",
