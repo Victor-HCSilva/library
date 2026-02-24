@@ -1,6 +1,7 @@
 from typing import override
 
 from repository.book_repository import BookRepository
+from repository.user_repository import UserRepository
 
 
 class BaseService:
@@ -23,6 +24,7 @@ class BaseService:
 
 
 class Bookservice(BaseService):
+    db = BookRepository()
 
     @override
     def list(self):
@@ -43,3 +45,10 @@ class Bookservice(BaseService):
     @override
     def retrieve(self, pk: any):
         return self.db.retrieve(pk)
+
+
+class UserService(BaseService):
+    db = UserRepository()
+
+    def create_user(self):
+        pass

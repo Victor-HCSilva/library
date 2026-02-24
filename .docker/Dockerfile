@@ -1,26 +1,35 @@
-FROM python:3.13
+FROM python:3.13-slim
 
-WORKDIR /usr/local/app
-
-# Dependências do sistema
 RUN apt-get update && apt-get install -y \
     build-essential \
     libpq-dev \
-    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Instalar uv
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# Copiar dependências
-COPY ../uv.lock .
+# Configurações de ambiente
+ENV UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy
+# ESTA LINHA É A CHAVE: Faz o container usar o venv do uv automaticamente
+ENV PATH="/usr/local/app/.venv/bin:$PATH"
 
-# Copiar código e script
-COPY ../src ./src
-COPY start-dev.sh .
+WORKDIR /usr/local/app
 
-RUN chmod +x start-dev.sh
+# Copiar arquivos de dependências
+COPY pyproject.toml uv.lock ./
+
+# Instalar dependências (Gera o .venv)
+RUN uv sync --frozen --no-install-project --no-dev
+
+# Copiar o restante do código
+COPY . .
+
+# Opcional: Instala o projeto atual (se o seu pyproject.toml tiver a definição [project])
+RUN uv sync --frozen --no-dev
+
+COPY ./.docker/start_dev.sh .
+RUN chmod +x ./start_dev.sh
 
 EXPOSE 8000
 
-CMD ["./start-dev.sh"]
+CMD ["sh", "./.docker/start_dev.sh"]

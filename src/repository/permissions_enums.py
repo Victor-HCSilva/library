@@ -1,0 +1,9 @@
+LIST = "list"
+CREATE = "create"
+UPDATE = "update"
+DELETE = "delete"
+
+
+LEVEL_1 = [LIST]
+LEVEL_2 = [LIST, CREATE, UPDATE]
+LEVEL_3 = [LIST, CREATE, UPDATE, DELETE]

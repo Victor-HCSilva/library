@@ -2,93 +2,28 @@ import os
 import sys
 import traceback
 
-# python -m src.db.test.crud_test
+from src.repository.book_repository import BookRepository
+from src.repository.loan_repository import LoanRepository
+
 s = sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/..")
-
-try:
-    import sqlite3
-    from datetime import datetime
-
-    from ..db import DB
-    from ..dtos import BookCreateDTO
-
-except Exception as e:
-    traceback.print_exc()
-    print("Erro ao tentar importar: ", e)
-    exit()
-
-
-class TestOperations:
-    db = DB(sqlite3, "books", "book")
-    # The tables .__start__("""
-       CREATE TABLE books (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    book_name TEXT NOT NULL,
-    release_date INTEGER,
-    author INTEGER,
-    state INTEGER,
-    category INTEGER,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (author) REFERENCES author(id),
-    FOREIGN KEY (state) REFERENCES state(id),
-    FOREIGN KEY (category) REFERENCES category(id)
-);
-        """)
-
-    def create(self):
-        book = BookCreateDTO(
-            book_name="Test",
-            realease_date=1990,
-            author="Self",
-            state="using",
-            category=["educational"],
-            is_active=True,
-            created_at=datetime.now(),
-        )
-        return self.db.create(book)
-
-    def list(self):
-        return self.db.list()
-
-    def retrieve(self, pk):
-        return self.db.retrieve(pk)
-
-    def delete(self, pk):
-        return self.db.delete(pk)
+b_repository = BookRepository()
 
 
 if __name__ == "__main__":
-    test_db = TestOperations()
+    repo = LoanRepository()
 
-    print("Teste de criação")
+    # 1. Usuário id=5 quer pegar o livro id=10
     try:
-        print("Retorno: ", test_db.create())
+        novo_emprestimo_id = repo.borrow_book(LoanCreateDTO(user_id=5, book_id=10))
+        print(f"Empréstimo realizado! ID: {novo_emprestimo_id}")
     except Exception as e:
-        traceback.print_exc()
-        print(f"Erro ocorrido: {e}")
-        exit()
+        print(e)
 
-    print("\nTeste de listagem")
-    try:
-        print("Retorno: ", test_db.create())
-    except Exception as e:
-        traceback.print_exc()
-        print(f"Erro ocorrido: {e}")
-        exit()
+    # 2. Usuário devolveu o livro
+    sucesso = repo.return_book(novo_emprestimo_id)
+    if sucesso:
+        print("Livro devolvido com sucesso!")
 
-    print("\nTeste de deleção")
-    try:
-        print("Retorno: ", test_db.create())
-    except Exception as e:
-        traceback.print_exc()
-        print(f"Erro ocorrido: {e}")
-        exit()
-
-    print("\nTeste retrieve")
-    try:
-        pk = input("Insira o ID: ")
-        print("Retorno: ", test_db.create(pk))
-    except Exception as e:
-        traceback.print_exc()
-        print(f"Erro ocorrido: {e}")
-        exit()
+    # 3. Ver quem está com livros agora
+    pendentes = repo.list_active_loans()
+    print(pendentes)

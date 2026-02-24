@@ -1,67 +1,91 @@
-pool = ConnectionPool(os.getenv("DATABASE_URL"))
+import os
+
+from ...configs import pool
+from ..dtos.loan_dtos import LoanCreateDTO, LoanDTO
+from .permissions_enums import LEVEL_1, LEVEL_2, LEVEL_3
 
 
 def get_field_or_error(kwargs, field):
-    if (name := kwargs.get(field, None)) is None:
-        raise (f"O campo {field} não está presente")
-    return name
+    if (value := kwargs.get(field)) is None:
+        raise ValueError(f"O campo {field} não está presente")  # Corrigido raise
+    return value
 
 
 class UserRepository:
-    valid_fields = ["name", "password", "is_admin", "permissions"]
+    # Ajustado para bater com as colunas da tabela 'users'
+    valid_fields = ["name", "password", "is_admin", "permission_level"]
 
     def list(self, limit: int = 10):
         with pool.connection() as conn:
             with conn.cursor() as cur:
                 query = """
-                SELECT COALESCE(json_agg(b), '[]'::json)
+                SELECT COALESCE(json_agg(u), '[]'::json)
                 FROM (
-                    SELECT name, is_admin, permission_level)
+                    SELECT id, name, is_admin, permission_level
                     FROM users
                     LIMIT %s
-                ) b;
+                ) u;
                 """
                 cur.execute(query, (limit,))
                 return cur.fetchone()[0]
 
-    def get_permission(self, pk):
+    def get_permission(self, user_id: int):
+        """
+        Busca as permissões reais do banco e retorna o nível mapeado
+        """
         with pool.connection() as conn:
             with conn.cursor() as cur:
                 query = """
-                SELECT COALESCE(json_agg(b), '[]'::json)
-                FROM (SELECT permission_level, )
-                    FROM users
-                    WHERE id = %s
-                ) b;
+                SELECT u.is_admin, p.id
+                FROM users u
+                JOIN permission p ON u.permission_level = p.id
+                WHERE u.id = %s
                 """
-                cur.execute(query, (pk,))
-                permission_id = cur.fetchone()[0]
-                is_admin = cur.fetchone()[1]
+                cur.execute(query, (user_id,))
+                row = cur.fetchone()
 
-                second_query = """
-                SELECT permission_level FROM permission_level WHERE id = %s
-                """
-                cus.second_query(second_query, (permission_id,))
-                permission = cursor.fetchone()[0]
+                if not row:
+                    return None
 
+                is_admin, perm_id = row
+
+                # Lógica baseada nos seus Enums
                 if is_admin:
-                    if permission == 3:
-                        return "list", "create", "update", "delete"
-                    elif permission == 2:
-                        return "list", "create", "update"
-                else:
-                    return "list"
+                    if perm_id == 3:
+                        return LEVEL_3
+                    if perm_id == 2:
+                        return LEVEL_2
+                return LEVEL_1
 
-    def update(self, **kwargs):
-        user = kwargs.get("id")
+    def create(self, **kwargs):
+        """
+        Cria o usuário.
+        Nota: A tabela users_books é para empréstimos,
+        então não deve ser preenchida na criação do usuário.
+        """
+        name = get_field_or_error(kwargs, "name")
+        password = get_field_or_error(kwargs, "password")
+        is_admin = kwargs.get("is_admin", False)
+        permission_level = get_field_or_error(kwargs, "permission_level")
 
-        if not user:
-            return None
+        with pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO users (name, password, is_admin, permission_level)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING id;
+                    """,
+                    (name, password, is_admin, permission_level),
+                )
+                user_id = cur.fetchone()[0]
+                return user_id
 
+    def update(self, user_id: int, **kwargs):
         fields = []
         values = []
 
-        for key, value in new_book.items():
+        for key, value in kwargs.items():
             if key in self.valid_fields:
                 fields.append(f"{key} = %s")
                 values.append(value)
@@ -69,46 +93,23 @@ class UserRepository:
         if not fields:
             return None
 
-        return self.retrieve(book_id)
-
         with pool.connection() as conn:
             with conn.cursor() as cur:
+                values.append(user_id)
                 query = f"""
-                UPDATE user
+                UPDATE users
                 SET {", ".join(fields)}
                 WHERE id = %s
-                RETURNING *;
+                RETURNING id;
                 """
                 cur.execute(query, tuple(values))
                 updated = cur.fetchone()
-
-                if not updated:
-                    return None
-
-                conn.commit()
-
-                return updated
-
-    def create(self, **kwargs):
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                data = tuple([v for k, v in kwargs.items()])
-                cur.execute(
-                    """
-                    INSERT INTO user
-                    (name, password, is_admin, permission_level)
-                    VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id;
-                    """,
-                    (),
-                )
-                conn.commit()
-                return cur.fetchone()[0]
+                return updated is not None
 
     def delete(self, pk: int) -> bool:
         with pool.connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM user WHERE id = %s RETURNING id;", (pk,))
+                # O nome da tabela no SQL é 'users'
+                cur.execute("DELETE FROM users WHERE id = %s RETURNING id;", (pk,))
                 deleted = cur.fetchone()
-                conn.commit()
                 return bool(deleted)
